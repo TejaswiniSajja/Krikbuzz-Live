@@ -3,11 +3,13 @@ const Match = require("../models/Match");
 
 const seedMatch = async () => {
   try {
-    let match = await Match.findById("demo");
+    const matchId = "acciojob-final";
+
+    let match = await Match.findById(matchId);
 
     if (!match) {
       match = await Match.create({
-        _id: "demo",
+        _id: matchId,
         title: "India vs Australia",
         teamA: {
           name: "India",
@@ -23,12 +25,13 @@ const seedMatch = async () => {
         venue: "Krikbuzz Stadium"
       });
 
-      console.log("Demo match created!");
+      console.log("Fresh live match created!");
     } else {
-      console.log("Demo match already exists!");
+      console.log("Fresh match already exists!");
     }
   } catch (error) {
     console.error("Seed match error:", error.message);
+    throw error;
   }
 };
 
