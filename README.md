@@ -6,7 +6,6 @@ A real-time cricket match centre built with React, Node.js, Express, MongoDB and
 
 - **Frontend:** https://krikbuzz-live-nu-ecru.vercel.app/
 - **Backend health:** https://krikbuzz-live-jd82.onrender.com/api/health
-- **GitHub:** https://github.com/TejaswiniSajja/Krikbuzz-Live
 
 The deployed demo currently uses the match ID `demo`. The backend's free hosting tier may take some time to wake after inactivity. The simulator only generates deliveries while the match is marked live; a completed demo match is not automatically reset.
 
