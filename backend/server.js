@@ -30,7 +30,10 @@ app.locals.broadcastChat = broadcastChat;
 app.locals.broadcastCommentary = broadcastCommentary;
 
   if (process.env.ENABLE_SIMULATOR !== "false") {
-  startBallSimulation("acciojob-final", broadcastBall);
+  startBallSimulation(
+  broadcastBall,
+  broadcastCommentary
+);
   console.log("Automatic simulator enabled.");
 } else {
   console.log("Automatic simulator disabled.");

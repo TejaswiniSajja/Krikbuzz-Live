@@ -8,11 +8,11 @@ import ChatPanel from "./ChatPanel";
 import AskMatchPanel from "./AskMatchPanel";
 import "./App.css";
 
-const MATCH_ID = "acciojob-final";
 const API_ORIGIN = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
 function App() {
   const [serverStatus, setServerStatus] = useState("Checking");
+  const [match, setMatch] = useState(null);
   const [score, setScore] = useState(null);
   const [deliveries, setDeliveries] = useState([]);
   const [connection, setConnection] = useState("Connecting");
@@ -29,6 +29,7 @@ function App() {
   });
 
   const lastSeqRef = useRef(0);
+  const matchId = match?._id;
 
   const handleIncomingChat = useCallback((chat) => {
     if (!chat?._id) return;
@@ -42,12 +43,48 @@ function App() {
     });
   }, []);
 
-  // Load scoreboard and delivery history
+  // Find the latest live Krikbuzz match.
+  const discoverMatch = useCallback(async () => {
+    try {
+      const response = await api.get("/api/matches");
+      const matches = response.data.matches || response.data || [];
+
+      const liveMatch = matches.find(
+        (item) =>
+          item.title === "India vs Australia" &&
+          item.status === "live"
+      );
+
+      setMatch((previous) => {
+        if (previous?._id === liveMatch?._id) {
+          return previous;
+        }
+
+        // Reset match-specific data when a new match starts.
+        lastSeqRef.current = 0;
+        setScore(null);
+        setDeliveries([]);
+        setChatMessages([]);
+        setSimMessage("");
+
+        return liveMatch || null;
+      });
+
+      setError("");
+    } catch (err) {
+      console.error("Unable to discover match:", err);
+      setError("Unable to find the live match. Check the backend connection.");
+    }
+  }, []);
+
+  // Load scoreboard and delivery history for the active match.
   const loadMatch = useCallback(async () => {
+    if (!matchId) return;
+
     try {
       const [scoreResponse, ballsResponse] = await Promise.all([
-        api.get(`/api/matches/${MATCH_ID}/score`),
-        api.get(`/api/matches/${MATCH_ID}/balls?since=0`)
+        api.get(`/api/matches/${matchId}/score`),
+        api.get(`/api/matches/${matchId}/balls?since=0`)
       ]);
 
       const scoreData = scoreResponse.data.score || scoreResponse.data;
@@ -81,25 +118,58 @@ function App() {
       console.error("Unable to load match:", err);
       setError("Unable to load match data. Check the backend connection.");
     }
-  }, []);
+  }, [matchId]);
 
-  // Health check and WebSocket connection
+  // Health check and live match discovery.
   useEffect(() => {
-    let socket;
-    let reconnectTimer;
     let stopped = false;
 
     const checkHealth = async () => {
       try {
         const response = await api.get("/api/health");
 
-        setServerStatus(
-          response.data.status === "ok" ? "Online" : "Unavailable"
-        );
+        if (!stopped) {
+          setServerStatus(
+            response.data.status === "ok" ? "Online" : "Unavailable"
+          );
+        }
       } catch {
-        setServerStatus("Offline");
+        if (!stopped) setServerStatus("Offline");
       }
     };
+
+    checkHealth();
+    discoverMatch();
+
+    const refreshTimer = setInterval(() => {
+      checkHealth();
+      discoverMatch();
+    }, 5000);
+
+    return () => {
+      stopped = true;
+      clearInterval(refreshTimer);
+    };
+  }, [discoverMatch]);
+
+  // Load match data when the active match changes.
+  useEffect(() => {
+    if (!matchId) return;
+
+    lastSeqRef.current = 0;
+    loadMatch();
+  }, [matchId, loadMatch]);
+
+  // Connect to the active match WebSocket.
+  useEffect(() => {
+    if (!matchId) {
+      setConnection("Waiting for match");
+      return;
+    }
+
+    let socket;
+    let reconnectTimer;
+    let stopped = false;
 
     const connectWebSocket = () => {
       if (stopped) return;
@@ -109,7 +179,7 @@ function App() {
       socketUrl.protocol =
         socketUrl.protocol === "https:" ? "wss:" : "ws:";
 
-      socketUrl.searchParams.set("matchId", MATCH_ID);
+      socketUrl.searchParams.set("matchId", matchId);
       socketUrl.searchParams.set("since", String(lastSeqRef.current));
 
       socket = new WebSocket(socketUrl.toString());
@@ -121,6 +191,10 @@ function App() {
       socket.onmessage = (event) => {
         try {
           const message = JSON.parse(event.data);
+
+          if (message.matchId && message.matchId !== matchId) {
+            return;
+          }
 
           if (message.type === "chat") {
             handleIncomingChat(message);
@@ -168,27 +242,19 @@ function App() {
       };
     };
 
-    checkHealth();
-    loadMatch();
     connectWebSocket();
-
-    const refreshTimer = setInterval(() => {
-      checkHealth();
-      loadMatch();
-    }, 10000);
 
     return () => {
       stopped = true;
-      clearInterval(refreshTimer);
       clearTimeout(reconnectTimer);
 
       if (socket) {
         socket.close();
       }
     };
-  }, [loadMatch, handleIncomingChat]);
+  }, [matchId, loadMatch, handleIncomingChat]);
 
-  // Format delivery result
+  // Format delivery result.
   const formatRuns = (ball) => {
     if (ball.isWicket) return "W";
     if (ball.extraType === "wide") return `${ball.totalRuns} wd`;
@@ -197,13 +263,15 @@ function App() {
     return ball.totalRuns ?? ball.runs ?? 0;
   };
 
-  // Admin-only ball simulation
+  // Admin-only ball simulation.
   const handleSimulate = async () => {
+    if (!matchId) return;
+
     try {
       const token = localStorage.getItem("krikbuzzToken");
 
       await api.post(
-        `/api/matches/${MATCH_ID}/simulate`,
+        `/api/matches/${matchId}/simulate`,
         {},
         {
           headers: {
@@ -220,6 +288,8 @@ function App() {
       );
     }
   };
+
+  const isLive = match?.status === "live";
 
   return (
     <div className="app-shell">
@@ -265,8 +335,8 @@ function App() {
           </div>
 
           <div className="live-pill">
-            <span className="pulse-dot" />
-            LIVE CENTRE
+            {isLive && <span className="pulse-dot" />}
+            {isLive ? "LIVE CENTRE" : "MATCH CENTRE"}
           </div>
         </section>
 
@@ -281,8 +351,8 @@ function App() {
             </div>
 
             <span className="match-live">
-              <span className="pulse-dot" />
-              LIVE
+              {isLive && <span className="pulse-dot" />}
+              {isLive ? "LIVE" : "WAITING"}
             </span>
           </div>
 
@@ -305,7 +375,7 @@ function App() {
               <div className="score-overs">
                 {score
                   ? `${score.overs ?? "0.0"} overs`
-                  : "Loading score"}
+                  : "Waiting for score"}
               </div>
 
               <div className="versus">VS</div>
@@ -350,12 +420,12 @@ function App() {
           </div>
 
           <div className="match-footer">
-            <span>🏟️ Krikbuzz Stadium</span>
-            <span>Match ID: {MATCH_ID}</span>
+            <span>🏟️ {match?.venue || "Krikbuzz Stadium"}</span>
+            <span>Match ID: {matchId || "Waiting for match"}</span>
           </div>
 
           {/* Admin controls */}
-          {user?.role === "admin" && (
+          {user?.role === "admin" && isLive && (
             <div className="admin-controls">
               <button
                 className="auth-button"
@@ -375,6 +445,14 @@ function App() {
           </div>
         )}
 
+        {!match && (
+          <div className="empty-state">
+            <span>🏏</span>
+            <p>Waiting for the next live match...</p>
+            <small>The match centre will update automatically.</small>
+          </div>
+        )}
+
         {/* Commentary and interactive features */}
         <section className="content-grid">
           {/* Live commentary */}
@@ -386,8 +464,8 @@ function App() {
               </div>
 
               <span className="live-pill small">
-                <span className="pulse-dot" />
-                LIVE
+                {isLive && <span className="pulse-dot" />}
+                {isLive ? "LIVE" : "UPDATING"}
               </span>
             </div>
 
@@ -404,7 +482,7 @@ function App() {
                 {deliveries.map((ball) => (
                   <article
                     className="delivery-item"
-                    key={ball.seq}
+                    key={`${matchId}-${ball.seq}`}
                   >
                     <div
                       className={`delivery-result ${
@@ -438,25 +516,35 @@ function App() {
 
           {/* Interactive side features */}
           <aside className="side-column">
-            <PredictionPanel
-              user={user}
-              matchId={MATCH_ID}
-              score={score}
-            />
+            {matchId && (
+              <>
+                <PredictionPanel
+                  key={`prediction-${matchId}`}
+                  user={user}
+                  matchId={matchId}
+                  score={score}
+                />
 
-            <Leaderboard matchId={MATCH_ID} />
+                <Leaderboard
+                  key={`leaderboard-${matchId}`}
+                  matchId={matchId}
+                />
 
-            <ChatPanel
-              user={user}
-              matchId={MATCH_ID}
-              messages={chatMessages}
-              onNewMessage={handleIncomingChat}
-            />
+                <ChatPanel
+                  key={`chat-${matchId}`}
+                  user={user}
+                  matchId={matchId}
+                  messages={chatMessages}
+                  onNewMessage={handleIncomingChat}
+                />
 
-            <AskMatchPanel
-              user={user}
-              matchId={MATCH_ID}
-            />
+                <AskMatchPanel
+                  key={`ask-${matchId}`}
+                  user={user}
+                  matchId={matchId}
+                />
+              </>
+            )}
           </aside>
         </section>
 
@@ -473,4 +561,3 @@ function App() {
 }
 
 export default App;
-

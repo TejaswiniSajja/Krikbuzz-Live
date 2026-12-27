@@ -1,8 +1,25 @@
+
+const getFallbackAnswer = (question, matchFacts) => {
+  const normalizedQuestion = question.toLowerCase();
+
+  const asksAboutScore = /\b(score|runs|wickets|overs|run rate|runrate)\b/.test(
+    normalizedQuestion
+  );
+
+  if (!asksAboutScore) {
+    return "I don't have enough stored match data to answer that.";
+  }
+
+  const { totalRuns, wickets, overs, runRate } = matchFacts.score;
+
+  return `The current score is ${totalRuns}/${wickets} in ${overs} overs. The run rate is ${runRate}.`;
+};
+
 const generateMatchAnswer = async (question, matchFacts) => {
   const apiKey = process.env.GEMINI_API_KEY;
 
   if (!apiKey) {
-    return "The AI match assistant is currently unavailable.";
+    return getFallbackAnswer(question, matchFacts);
   }
 
   const prompt = `
@@ -64,7 +81,7 @@ Return only the answer.
   } catch (error) {
     console.error("Ask the Match failed:", error.message);
 
-    return "The AI match assistant is temporarily unavailable.";
+    return getFallbackAnswer(question, matchFacts);
   }
 };
 

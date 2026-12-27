@@ -1,13 +1,16 @@
-
 const blockedWords = [
   "fuck",
   "shit",
   "bitch",
   "bastard",
   "asshole",
-  "motherfucker"
+  "motherfucker",
+  "idiot",
+  "stupid",
+  "moron",
+  "loser",
+  "dumbass"
 ];
-
 // Backup moderation if Gemini is temporarily unavailable.
 const checkBlockedWords = (message) => {
   const normalized = message
@@ -110,14 +113,18 @@ User message: ${JSON.stringify(message)}`
         : result.reason || "Message violates chat guidelines",
       moderatedBy: "gemini"
     };
-  } catch (error) {
+    } catch (error) {
     console.error("Gemini moderation failed:", error.message);
 
-    // Fail closed if AI moderation is unavailable.
+    // Use local keyword moderation when Gemini is unavailable.
+    const blocked = checkBlockedWords(message);
+
     return {
-      approved: false,
-      reason: "Chat moderation is temporarily unavailable. Please try again.",
-      moderatedBy: "fallback"
+      approved: !blocked,
+      reason: blocked
+        ? "Abusive language is not allowed"
+        : null,
+      moderatedBy: "keyword-filter"
     };
   }
 };

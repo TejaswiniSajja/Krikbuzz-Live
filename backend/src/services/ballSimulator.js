@@ -3,6 +3,7 @@ const Match = require("../models/Match");
 const Ball = require("../models/Ball");
 const { generateCommentary } = require("./commentaryService");
 const { evaluatePredictions } = require("./predictionService");
+const seedMatch = require("../utils/seedMatch");
 
 const MAX_WICKETS = 10;
 const MAX_OVERS = 20;
@@ -194,7 +195,6 @@ const simulateBall = async (
 };
 
 const startBallSimulation = (
-  matchId,
   broadcastBall,
   broadcastCommentary
 ) => {
@@ -210,8 +210,11 @@ const startBallSimulation = (
     simulationRunning = true;
 
     try {
+      // Find the current live match or create a new one.
+      const match = await seedMatch();
+
       await simulateBall(
-        matchId,
+        match._id,
         broadcastBall,
         broadcastCommentary
       );
