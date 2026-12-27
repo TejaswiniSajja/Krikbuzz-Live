@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import api from "./services/api";
 import AuthPanel from "./AuthPanel";
 import PredictionPanel from "./PredictionPanel";
-import Leaderboard from "./LeaderBoard";
+import Leaderboard from "./Leaderboard";
 import ChatPanel from "./ChatPanel";
 import AskMatchPanel from "./AskMatchPanel";
 import "./App.css";
@@ -473,3 +473,4 @@ function App() {
 }
 
 export default App;
+
